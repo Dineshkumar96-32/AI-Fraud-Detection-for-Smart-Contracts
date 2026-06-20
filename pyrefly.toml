@@ -1,0 +1,3 @@
+# Pyrefly Configuration File
+disable-search-path-heuristics = true
+search-path = ["src", "."]

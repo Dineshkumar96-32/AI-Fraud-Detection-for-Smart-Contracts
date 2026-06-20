@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Fraud Detection — Live Dashboard</title>
+<style>
+  :root {
+    --bg:#0a0e1a;--surface:#111827;--surface2:#1a2235;--border:#1e2d45;
+    --accent:#00d4ff;--accent2:#7c3aed;--green:#10b981;--yellow:#f59e0b;
+    --orange:#f97316;--red:#ef4444;--critical:#dc2626;
+    --text:#e2e8f0;--muted:#64748b;--font:"SF Mono","Fira Code",monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:13px;overflow-x:hidden}
+  .header{display:flex;align-items:center;justify-content:space-between;padding:14px 24px;background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:100}
+  .logo{display:flex;align-items:center;gap:10px}
+  .logo h1{font-size:15px;font-weight:700;color:var(--accent);letter-spacing:.05em}
+  .logo span{font-size:11px;color:var(--muted)}
+  .status-pill{display:flex;align-items:center;gap:6px;background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.3);padding:4px 12px;border-radius:20px;font-size:11px;color:var(--green);transition:all .3s}
+  .status-pill.offline{background:rgba(245,158,11,.12);border-color:rgba(245,158,11,.3);color:var(--yellow)}
+  .status-pill.offline .pulse{background:var(--yellow)}
+  .pulse{width:6px;height:6px;border-radius:50%;background:var(--green);animation:pulse 1.5s infinite}
+  @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(1.4)}}
+  .header-right{display:flex;align-items:center;gap:16px}
+  .block-counter{font-size:11px;color:var(--muted)}
+  .block-num{color:var(--accent);font-weight:600}
+  .main{padding:20px 24px;display:grid;gap:16px}
+  .kpi-row{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+  .kpi{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px;position:relative;overflow:hidden}
+  .kpi::before{content:"";position:absolute;top:0;left:0;right:0;height:2px}
+  .kpi.blue::before{background:var(--accent)}.kpi.green::before{background:var(--green)}
+  .kpi.yellow::before{background:var(--yellow)}.kpi.orange::before{background:var(--orange)}.kpi.red::before{background:var(--red)}
+  .kpi-label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;margin-bottom:8px}
+  .kpi-value{font-size:28px;font-weight:700;line-height:1}
+  .kpi.blue .kpi-value{color:var(--accent)}.kpi.green .kpi-value{color:var(--green)}
+  .kpi.yellow .kpi-value{color:var(--yellow)}.kpi.orange .kpi-value{color:var(--orange)}.kpi.red .kpi-value{color:var(--red)}
+  .kpi-sub{font-size:10px;color:var(--muted);margin-top:6px}
+  .charts-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px}
+  .card-title{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:14px;display:flex;align-items:center;gap:6px}
+  .card-title .dot{width:6px;height:6px;border-radius:50%}
+  canvas{display:block}
+  .timeline-card{grid-column:1/-1}
+  .table-card{grid-column:1/-1}
+  .table-controls{display:flex;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+  .filter-btn{padding:5px 12px;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text);cursor:pointer;font-family:var(--font);font-size:11px;transition:all .15s}
+  .filter-btn.active,.filter-btn:hover{border-color:var(--accent);color:var(--accent)}
+  .search-box{padding:5px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-family:var(--font);font-size:11px;outline:none;width:200px}
+  .search-box:focus{border-color:var(--accent)}
+  .tx-count{margin-left:auto;font-size:11px;color:var(--muted)}
+  table{width:100%;border-collapse:collapse}
+  th{text-align:left;padding:8px 10px;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);border-bottom:1px solid var(--border);cursor:pointer;-webkit-user-select:none;user-select:none}
+  th:hover{color:var(--accent)}
+  td{padding:8px 10px;border-bottom:1px solid rgba(30,45,69,.5);font-size:12px}
+  tr:hover td{background:rgba(0,212,255,.03)}
+  tr.anomaly td:first-child{border-left:2px solid var(--red)}
+  .badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:600;text-transform:uppercase}
+  .badge.low{background:rgba(16,185,129,.15);color:var(--green)}
+  .badge.medium{background:rgba(245,158,11,.15);color:var(--yellow)}
+  .badge.high{background:rgba(249,115,22,.15);color:var(--orange)}
+  .badge.critical{background:rgba(220,38,38,.15);color:var(--critical)}
+  .score-bar-wrap{display:flex;align-items:center;gap:8px}
+  .score-bar{height:4px;border-radius:2px;min-width:4px}
+  .score-val{font-size:11px;min-width:36px}
+  .addr{font-size:11px;color:var(--muted)}
+  .flag{color:var(--red)}
+  .feed-card{max-height:340px;overflow-y:auto}
+  .feed-item{padding:10px 12px;border-radius:8px;margin-bottom:8px;background:var(--surface2);border:1px solid var(--border);animation:slideIn .3s ease}
+  .feed-item.high{border-left:3px solid var(--orange)}
+  .feed-item.critical{border-left:3px solid var(--red)}
+  .feed-item.medium{border-left:3px solid var(--yellow)}
+  @keyframes slideIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+  .feed-hash{color:var(--accent);font-size:11px;margin-bottom:4px}
+  .feed-reason{color:var(--muted);font-size:10px;line-height:1.5}
+  .feed-meta{display:flex;justify-content:space-between;align-items:center;margin-top:6px}
+  .feed-score{font-size:12px;font-weight:700}
+  .model-stat{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--border);font-size:11px}
+  .model-stat:last-child{border:none}
+  .model-stat-val{color:var(--accent);font-weight:600}
+  .algo-chip{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:6px;font-size:10px;font-weight:600;margin-right:6px;margin-top:8px}
+  .algo-chip.if{background:rgba(0,212,255,.1);border:1px solid rgba(0,212,255,.25);color:var(--accent)}
+  .algo-chip.db{background:rgba(124,58,237,.1);border:1px solid rgba(124,58,237,.25);color:#a78bfa}
+  ::-webkit-scrollbar{width:4px}
+  ::-webkit-scrollbar-track{background:var(--surface)}
+  ::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+  @media(max-width:1100px){.kpi-row{grid-template-columns:repeat(3,1fr)}.charts-row{grid-template-columns:1fr 1fr}}
+  .pipe-step{display:flex;align-items:center;gap:8px;padding:8px;border-radius:6px;margin-bottom:6px}
+  .pipe-icon{width:28px;height:28px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0}
+  .pipe-arrow{text-align:center;color:var(--muted);font-size:16px;line-height:1.2}
+
+  /* Scanner form styling adjustments */
+  .search-box:focus { border-color: var(--accent); }
+  form label { display: block; margin-top: 6px; }
+
+  /* Modal styling */
+  .modal {
+    display: none;
+    position: fixed;
+    z-index: 1000;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    overflow: auto;
+    background-color: rgba(10, 14, 26, 0.85);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+  }
+  .modal-content {
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    margin: 8% auto;
+    padding: 24px;
+    border-radius: 12px;
+    width: 90%;
+    max-width: 600px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+    position: relative;
+    font-family: var(--font);
+  }
+  .close-btn {
+    position: absolute;
+    right: 18px;
+    top: 14px;
+    font-size: 24px;
+    color: var(--muted);
+    cursor: pointer;
+    transition: color 0.15s;
+  }
+  .close-btn:hover {
+    color: var(--accent);
+  }
+  .modal-field {
+    margin-bottom: 14px;
+    border-bottom: 1px solid rgba(30,45,69,0.3);
+    padding-bottom: 8px;
+  }
+  .modal-field-title {
+    font-size: 9px;
+    text-transform: uppercase;
+    color: var(--muted);
+    letter-spacing: .08em;
+    margin-bottom: 4px;
+  }
+  .modal-field-value {
+    font-size: 13px;
+    color: var(--text);
+    word-break: break-all;
+  }
+
+  /* --- Helper Utilities to resolve no-inline-styles --- */
+  .dot.blue { background: var(--accent); }
+  .dot.purple { background: var(--accent2); }
+  .dot.red { background: var(--red); }
+  .dot.green { background: var(--green); }
+  .dot.yellow { background: var(--yellow); }
+
+  .d-flex-col-12 { display: flex; flex-direction: column; gap: 12px; }
+  .d-flex-col-8 { display: flex; flex-direction: column; gap: 8px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .w-full { width: 100%; }
+  .h-160 { height: 160px; }
+  .mt-xs { margin-top: 2px; }
+  .mt-sm { margin-top: 4px; }
+  .mt-md { margin-top: 6px; }
+  .mt-lg { margin-top: 8px; }
+  .mt-xl { margin-top: 12px; }
+  .mt-xxl { margin-top: 14px; }
+  .mb-sm { margin-bottom: 6px; }
+  .mb-xl { margin-bottom: 16px; }
+  .pb-md { padding-bottom: 10px; }
+  .p-sm { padding: 6px; }
+  .p-md { padding: 10px; }
+  .fw-bold { font-weight: bold; }
+  .fw-600 { font-weight: 600; }
+  .fs-sm { font-size: 10px; }
+  .fs-lg { font-size: 15px; }
+  .color-muted { color: var(--muted); }
+  .color-red { color: var(--red); }
+  .color-accent { color: var(--accent); }
+  .color-green { color: var(--green); }
+  .color-text { color: var(--text); }
+  .ml-auto { margin-left: auto; }
+  .border-none { border: none; }
+  .border-bottom { border-bottom: 1px solid var(--border); }
+  .border-accent { border-color: var(--accent); }
+  .d-none { display: none; }
+  .overflow-x-auto { overflow-x: auto; }
+  .overflow-y-auto { overflow-y: auto; }
+  .max-h-60 { max-height: 60px; }
+  .max-h-120 { max-height: 120px; }
+  .lh-md { line-height: 1.4; }
+  .lh-lg { line-height: 1.5; }
+  .result-box { background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; }
+  .pagination { display: flex; justify-content: center; gap: 8px; margin-top: 12px; }
+
+  /* API configuration UI styles */
+  .api-config-container { display: flex; align-items: center; gap: 6px; background: var(--surface2); border: 1px solid var(--border); padding: 4px 12px; border-radius: 20px; font-size: 11px; color: var(--muted); }
+  .api-config-container input { background: transparent; border: none; color: var(--accent); font-family: var(--font); font-size: 11px; outline: none; width: 140px; }
+</style>
+</head>
+<body>
+<div class="header">
+  <div class="logo">
+    <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <rect width="32" height="32" rx="8" fill="#111827"/>
+      <polygon points="16,4 28,10 28,22 16,28 4,22 4,10" fill="none" stroke="#00d4ff" stroke-width="1.5"/>
+      <circle cx="16" cy="16" r="3" fill="#00d4ff"/>
+      <line x1="16" y1="4" x2="16" y2="13" stroke="#00d4ff" stroke-width="1" stroke-dasharray="2,2"/>
+      <line x1="28" y1="10" x2="19" y2="14" stroke="#7c3aed" stroke-width="1" stroke-dasharray="2,2"/>
+      <line x1="28" y1="22" x2="19" y2="18" stroke="#7c3aed" stroke-width="1" stroke-dasharray="2,2"/>
+      <line x1="16" y1="28" x2="16" y2="19" stroke="#00d4ff" stroke-width="1" stroke-dasharray="2,2"/>
+      <line x1="4" y1="22" x2="13" y2="18" stroke="#7c3aed" stroke-width="1" stroke-dasharray="2,2"/>
+      <line x1="4" y1="10" x2="13" y2="14" stroke="#7c3aed" stroke-width="1" stroke-dasharray="2,2"/>
+    </svg>
+    <div>
+      <h1>AI FRAUD DETECTION</h1>
+      <span>Ethereum On-Chain Anomaly Detection &middot; Isolation Forest + DBSCAN Ensemble</span>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="api-config-container">
+      <span>API:</span>
+      <input type="text" id="apiUrlInput" placeholder="http://localhost:8000" onchange="updateApiUrl(this.value)">
+    </div>
+    <div class="block-counter">Latest Block: <span class="block-num" id="blockNum">18,500,300</span></div>
+    <div class="status-pill"><div class="pulse"></div> LIVE &middot; SYNTHETIC MODE</div>
+  </div>
+</div>
+<div class="main">
+  <div class="kpi-row">
+    <div class="kpi blue"><div class="kpi-label">Transactions Analyzed</div><div class="kpi-value" id="kpiTotal">300</div><div class="kpi-sub" id="kpiRate">Pipeline active</div></div>
+    <div class="kpi red"><div class="kpi-label">Anomalies Detected</div><div class="kpi-value" id="kpiAnom">0</div><div class="kpi-sub" id="kpiAnomRate">0.0% fraud rate</div></div>
+    <div class="kpi orange"><div class="kpi-label">High Risk Txs</div><div class="kpi-value" id="kpiHigh">0</div><div class="kpi-sub">Score &ge; 0.70</div></div>
+    <div class="kpi yellow"><div class="kpi-label">Medium Risk Txs</div><div class="kpi-value" id="kpiMed">0</div><div class="kpi-sub">Score 0.50&ndash;0.70</div></div>
+    <div class="kpi green"><div class="kpi-label">Avg Risk Score</div><div class="kpi-value" id="kpiAvg">0.00</div><div class="kpi-sub">Ensemble blend</div></div>
+  </div>
+  <div class="charts-row">
+    <div class="card">
+      <div class="card-title"><div class="dot blue"></div>Risk Distribution</div>
+      <canvas id="donutChart" width="280" height="210"></canvas>
+    </div>
+    <div class="card">
+      <div class="card-title"><div class="dot purple"></div>Score Histogram</div>
+      <canvas id="histChart" width="280" height="210"></canvas>
+    </div>
+    <div class="card feed-card" id="feedCard">
+      <div class="card-title"><div class="dot red"></div>Anomaly Feed <span class="ml-auto fs-sm" id="feedCount">(0 events)</span></div>
+      <div id="feed"></div>
+    </div>
+  </div>
+  <div class="card timeline-card">
+    <div class="card-title"><div class="dot green"></div>Risk Score Timeline &mdash; Last 100 Transactions</div>
+    <canvas id="timelineChart" width="1200" height="160" class="w-100 h-160"></canvas>
+  </div>
+  <div class="charts-row">
+    <div class="card">
+      <div class="card-title"><div class="dot purple"></div>Model Configuration</div>
+      <div class="algo-chip if">&#x2B21; Isolation Forest</div>
+      <div class="algo-chip db">&#x25CE; DBSCAN</div>
+      <div class="mt-xxl">
+        <div class="model-stat"><span>Algorithm</span><span class="model-stat-val" id="modelAlgo">Ensemble (IF&times;0.6 + DB&times;0.4)</span></div>
+        <div class="model-stat"><span>IF n_estimators</span><span class="model-stat-val" id="modelIfEst">200</span></div>
+        <div class="model-stat"><span>IF Contamination</span><span class="model-stat-val" id="modelIfContam">5%</span></div>
+        <div class="model-stat"><span>DBSCAN &epsilon; (eps)</span><span class="model-stat-val" id="modelDbEps">0.50</span></div>
+        <div class="model-stat"><span>DBSCAN min_samples</span><span class="model-stat-val" id="modelDbMin">5</span></div>
+        <div class="model-stat"><span>Anomaly Threshold</span><span class="model-stat-val" id="modelThreshold">0.65</span></div>
+        <div class="model-stat"><span>Feature Dimensions</span><span class="model-stat-val">17</span></div>
+        <div class="model-stat"><span>Scaler</span><span class="model-stat-val">StandardScaler</span></div>
+        <div class="model-stat"><span>Retrain Interval</span><span class="model-stat-val">1 hour</span></div>
+        <div class="model-stat"><span>Status</span><span class="model-stat-val color-green" id="modelStatus">&#x25CF; TRAINED</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title"><div class="dot yellow"></div>Feature Importance</div>
+      <canvas id="featureChart" width="380" height="230"></canvas>
+    </div>
+    <div class="card d-flex-col-12">
+      <div class="card-title"><div class="dot green"></div>On-Demand Scanner</div>
+      <form id="scanForm" onsubmit="event.preventDefault(); submitScan();" class="d-flex-col-8">
+        <div class="grid-2">
+          <div>
+            <label for="scanFrom" class="fs-sm color-muted">From Address</label>
+            <input class="search-box w-full mt-xs" id="scanFrom" required placeholder="0x...">
+          </div>
+          <div>
+            <label for="scanTo" class="fs-sm color-muted">To Address</label>
+            <input class="search-box w-full mt-xs" id="scanTo" placeholder="0x...">
+          </div>
+        </div>
+        <div class="grid-3">
+          <div>
+            <label for="scanValue" class="fs-sm color-muted">Value (ETH)</label>
+            <input type="number" step="any" class="search-box w-full mt-xs" id="scanValue" placeholder="0" value="0">
+          </div>
+          <div>
+            <label for="scanGas" class="fs-sm color-muted">Gas Limit</label>
+            <input type="number" class="search-box w-full mt-xs" id="scanGas" placeholder="21000" value="21000">
+          </div>
+          <div>
+            <label for="scanGasPrice" class="fs-sm color-muted">Gas Price (Gwei)</label>
+            <input type="number" class="search-box w-full mt-xs" id="scanGasPrice" placeholder="20" value="20">
+          </div>
+        </div>
+        <div class="grid-2">
+          <div>
+            <label for="scanNonce" class="fs-sm color-muted">Nonce</label>
+            <input type="number" class="search-box w-full mt-xs" id="scanNonce" placeholder="0" value="0">
+          </div>
+          <div>
+            <label for="scanInput" class="fs-sm color-muted">Calldata (Hex)</label>
+            <input class="search-box w-full mt-xs" id="scanInput" placeholder="0x" value="0x">
+          </div>
+        </div>
+        <button type="submit" class="filter-btn border-accent color-accent w-full p-sm fw-bold mt-sm">Scan Transaction</button>
+      </form>
+      <div id="scanResult" class="d-none result-box p-md mt-xs">
+        <div class="mb-sm">
+          <span class="fw-600" id="resScore">Risk: --%</span>
+          <span class="badge low ml-auto" id="resBadge">--</span>
+        </div>
+        <div class="fs-sm color-muted mb-sm" id="resModels">--</div>
+        <div class="fs-sm color-text max-h-60 overflow-y-auto lh-md" id="resReasons"></div>
+      </div>
+    </div>
+  </div>
+  <div class="card table-card">
+    <div class="card-title"><div class="dot blue"></div>Transaction Log</div>
+    <div class="table-controls">
+      <button class="filter-btn active" onclick="setFilter(this,'all')">All</button>
+      <button class="filter-btn" onclick="setFilter(this,'anomaly')">Anomalies Only</button>
+      <button class="filter-btn" onclick="setFilter(this,'high')">High+</button>
+      <button class="filter-btn" onclick="setFilter(this,'medium')">Medium+</button>
+      <input class="search-box" id="searchBox" placeholder="Search hash / address..." oninput="renderTable()">
+      <span class="tx-count" id="txCount"></span>
+    </div>
+    <div class="overflow-x-auto">
+      <table>
+        <thead><tr>
+          <th onclick="sortBy('h')">Tx Hash</th>
+          <th onclick="sortBy('b')">Block</th>
+          <th>From</th>
+          <th onclick="sortBy('v')">Value ETH</th>
+          <th onclick="sortBy('g')">Gas Gwei</th>
+          <th onclick="sortBy('rs')">Risk Score</th>
+          <th>Level</th>
+          <th>Reason</th>
+        </tr></thead>
+        <tbody id="txTable"></tbody>
+      </table>
+    </div>
+    <div id="pagination" class="pagination"></div>
+  </div>
+</div>
+
+<!-- Details Modal Overlay -->
+<div id="detailsModal" class="modal">
+  <div class="modal-content">
+    <span class="close-btn" onclick="closeModal()">&times;</span>
+    <h2 class="color-accent fs-lg mb-xl border-bottom pb-md">TRANSACTION AUDIT DETAIL</h2>
+    <div class="grid-2">
+      <div class="modal-field">
+        <div class="modal-field-title">Tx Hash</div>
+        <div class="modal-field-value" id="modalHash">--</div>
+      </div>
+      <div class="modal-field">
+        <div class="modal-field-title">Block Number</div>
+        <div class="modal-field-value" id="modalBlock">--</div>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="modal-field">
+        <div class="modal-field-title">From Address</div>
+        <div class="modal-field-value" id="modalFrom">--</div>
+      </div>
+      <div class="modal-field">
+        <div class="modal-field-title">To Address</div>
+        <div class="modal-field-value" id="modalTo">--</div>
+      </div>
+    </div>
+    <div class="grid-3">
+      <div class="modal-field">
+        <div class="modal-field-title">Value (ETH)</div>
+        <div class="modal-field-value" id="modalValue">--</div>
+      </div>
+      <div class="modal-field">
+        <div class="modal-field-title">Gas Price (Gwei)</div>
+        <div class="modal-field-value" id="modalGas">--</div>
+      </div>
+      <div class="modal-field">
+        <div class="modal-field-title">Risk Level</div>
+        <div class="modal-field-value"><span class="badge low" id="modalBadge">--</span></div>
+      </div>
+    </div>
+    <div class="grid-2 mt-lg">
+      <div class="modal-field">
+        <div class="modal-field-title">Isolation Forest Score</div>
+        <div class="modal-field-value" id="modalIsoScore">--</div>
+      </div>
+      <div class="modal-field">
+        <div class="modal-field-title">DBSCAN Cluster Label</div>
+        <div class="modal-field-value" id="modalDbLabel">--</div>
+      </div>
+    </div>
+    <div class="modal-field border-none mt-xl">
+      <div class="modal-field-title color-red">Triggered Risk Signals</div>
+      <div class="modal-field-value result-box mt-md lh-lg p-md max-h-120 overflow-y-auto" id="modalReasons">--</div>
+    </div>
+  </div>
+</div>
+
+<script>
+let API_URL = 'http://localhost:8000'; // fallback default
+
+function updateApiUrl(url) {
+  if (!url) return;
+  if (!url.startsWith('http://') && !url.startsWith('https://')) {
+    url = 'http://' + url;
+  }
+  if (url.endsWith('/')) {
+    url = url.slice(0, -1);
+  }
+  API_URL = url;
+  localStorage.setItem('API_URL', url);
+  document.getElementById('apiUrlInput').value = url;
+  tick();
+}
+
+async function autoDetectApi() {
+  const stored = localStorage.getItem('API_URL');
+  if (stored) {
+    try {
+      const res = await fetch(`${stored}/health`, { signal: AbortSignal.timeout(1000) });
+      if (res.ok) {
+        API_URL = stored;
+        document.getElementById('apiUrlInput').value = API_URL;
+        return;
+      }
+    } catch (e) {
+      console.log(`Stored API URL ${stored} is unreachable, probing fallback ports...`);
+    }
+  }
+  const ports = ['8000', '8080'];
+  for (const port of ports) {
+    try {
+      const res = await fetch(`http://localhost:${port}/health`, { signal: AbortSignal.timeout(1000) });
+      if (res.ok) {
+        API_URL = `http://localhost:${port}`;
+        localStorage.setItem('API_URL', API_URL);
+        document.getElementById('apiUrlInput').value = API_URL;
+        return;
+      }
+    } catch (e) {
+      // Ignore
+    }
+  }
+  API_URL = stored || 'http://localhost:8000';
+  document.getElementById('apiUrlInput').value = API_URL;
+}
+
+const SEED_DATA = [{"h": "0xb121596357ab", "b": 18500001, "f": "0x1f0dc4d5", "v": 456.099, "g": 427.4, "rs": 0.715, "a": true, "rl": "high", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x3d0010745c6d", "b": 18500001, "f": "0x66ffc346", "v": 0.0, "g": 21.9, "rs": 0.166, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xf657cedba55e", "b": 18500001, "f": "0x49ce59b0", "v": 0.0, "g": 31.2, "rs": 0.178, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x1324db99ff0d", "b": 18500001, "f": "0xb64e5281", "v": 20785.002, "g": 198.5, "rs": 0.749, "a": true, "rl": "high", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0xdc780b0ce4f9", "b": 18500001, "f": "0x47ebd13a", "v": 0.0, "g": 19.5, "rs": 0.165, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x0d2dc3514099", "b": 18500001, "f": "0x12ef17ee", "v": 0.0, "g": 47.3, "rs": 0.169, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x2635119f5bcd", "b": 18500001, "f": "0x94acf3b9", "v": 0.0, "g": 36.7, "rs": 0.162, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xf191ec182411", "b": 18500001, "f": "0x6e603cf3", "v": 0.0, "g": 21.3, "rs": 0.165, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xb4edcfb64870", "b": 18500001, "f": "0xc96f810a", "v": 0.0, "g": 21.0, "rs": 0.631, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x05126bf400d6", "b": 18500001, "f": "0xc96f810a", "v": 0.0, "g": 10.4, "rs": 0.601, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x71d6fe19b182", "b": 18500001, "f": "0xb434700a", "v": 0.0, "g": 11.7, "rs": 0.174, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x305ccd24cbf9", "b": 18500001, "f": "0x2559b5a9", "v": 0.0, "g": 32.4, "rs": 0.159, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x9ddcf73a95d2", "b": 18500001, "f": "0xe984dbc4", "v": 0.0, "g": 47.2, "rs": 0.164, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x8b7bbb80e9bf", "b": 18500001, "f": "0x0a1b44f5", "v": 0.0, "g": 29.5, "rs": 0.222, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x4038c3ebe14f", "b": 18500001, "f": "0xb97cd746", "v": 0.0, "g": 12.8, "rs": 0.171, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x4a691c9a648a", "b": 18500001, "f": "0x505e83f1", "v": 0.0, "g": 27.4, "rs": 0.156, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xf040062bd10a", "b": 18500001, "f": "0xcb6bf67b", "v": 0.0, "g": 61.1, "rs": 0.656, "a": true, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x38005f520bd8", "b": 18500001, "f": "0x18bcb001", "v": 0.0, "g": 36.6, "rs": 0.157, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xb20ad3727f2e", "b": 18500001, "f": "0xe9d918e8", "v": 0.0, "g": 60.3, "rs": 0.217, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x4027cae01a5c", "b": 18500001, "f": "0x817dd388", "v": 0.0, "g": 43.3, "rs": 0.158, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xaac92e80c674", "b": 18500001, "f": "0x629d072c", "v": 0.0, "g": 28.9, "rs": 0.158, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x15e642332c5d", "b": 18500001, "f": "0x72eeb41e", "v": 200.835, "g": 603.7, "rs": 0.716, "a": true, "rl": "high", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x0495201c991e", "b": 18500001, "f": "0xbcab33ab", "v": 0.0, "g": 61.7, "rs": 0.613, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x40537bb98407", "b": 18500001, "f": "0x12ef17ee", "v": 0.0, "g": 42.2, "rs": 0.154, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x70f50e629de1", "b": 18500001, "f": "0xad03770d", "v": 0.0, "g": 45.7, "rs": 0.231, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x8817726b0e32", "b": 18500001, "f": "0xb816c091", "v": 0.0, "g": 69.6, "rs": 0.613, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x6e2f1dfb3a0a", "b": 18500001, "f": "0xb3b2a50a", "v": 0.0, "g": 13.2, "rs": 0.175, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xc595649bf591", "b": 18500001, "f": "0x08e638bf", "v": 0.0, "g": 18.3, "rs": 0.155, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x4d57990a0a0c", "b": 18500001, "f": "0x1754e944", "v": 0.0, "g": 47.7, "rs": 0.161, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xe3259c9c7596", "b": 18500001, "f": "0x6d53bfb0", "v": 0.0, "g": 73.4, "rs": 0.617, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x78fa44f38a5e", "b": 18500001, "f": "0x4c4d7a42", "v": 0.0, "g": 46.8, "rs": 0.186, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x473d32f42486", "b": 18500001, "f": "0x63b19585", "v": 0.0, "g": 17.3, "rs": 0.158, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xaef7e8679b6a", "b": 18500001, "f": "0x87d0c6eb", "v": 0.0, "g": 20.1, "rs": 0.222, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x9c71bdc4da65", "b": 18500001, "f": "0x0ff3607e", "v": 0.0, "g": 40.2, "rs": 0.16, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xd6e506a24187", "b": 18500001, "f": "0x8b465fcf", "v": 0.0, "g": 24.8, "rs": 0.15, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x67eae4bf3801", "b": 18500001, "f": "0x3101d76b", "v": 0.0, "g": 40.8, "rs": 0.214, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x7cc65f16bed9", "b": 18500001, "f": "0xabebe8f0", "v": 0.0, "g": 14.8, "rs": 0.174, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xda52f2614057", "b": 18500001, "f": "0x57220791", "v": 0.0, "g": 68.5, "rs": 0.611, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x13cee03467a5", "b": 18500001, "f": "0x026fd952", "v": 0.0, "g": 1423.9, "rs": 0.741, "a": true, "rl": "high", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x3a195b746929", "b": 18500001, "f": "0x1b41e68b", "v": 0.0, "g": 33.1, "rs": 0.615, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0xb2403ba7002e", "b": 18500001, "f": "0x1a8db5dc", "v": 0.0, "g": 28.8, "rs": 0.223, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xc4dfe2030334", "b": 18500001, "f": "0xd3ff0a12", "v": 0.0, "g": 40.3, "rs": 0.15, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x755251e9e80c", "b": 18500001, "f": "0x72eeb41e", "v": 0.0, "g": 36.6, "rs": 0.149, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x901f9e7001b6", "b": 18500001, "f": "0x9a017528", "v": 0.0, "g": 20.1, "rs": 0.161, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xe52f19b388f8", "b": 18500001, "f": "0xdcb9a9f6", "v": 0.0, "g": 62.1, "rs": 0.222, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x5e9b452e2fc4", "b": 18500001, "f": "0xe09186aa", "v": 0.0, "g": 15.1, "rs": 0.181, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x9cc46752cdc1", "b": 18500001, "f": "0x9e327d33", "v": 0.0, "g": 2.7, "rs": 0.711, "a": true, "rl": "high", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0xf9ec6c9010d0", "b": 18500001, "f": "0x09b80134", "v": 0.0, "g": 44.5, "rs": 0.163, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xe945fd76f59d", "b": 18500001, "f": "0xc32b63dd", "v": 0.0, "g": 54.4, "rs": 0.212, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xeb4569d406f2", "b": 18500001, "f": "0x9edaacca", "v": 0.0, "g": 39.6, "rs": 0.151, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xd39aa6b2f1d6", "b": 18500002, "f": "0xded47b33", "v": 0.0, "g": 15.2, "rs": 0.638, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x0ee6332db0aa", "b": 18500002, "f": "0x14397647", "v": 0.0, "g": 20.6, "rs": 0.153, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x72e78a2f2871", "b": 18500002, "f": "0x66ffc346", "v": 0.0, "g": 68.7, "rs": 0.619, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0xd111c9cc14f3", "b": 18500002, "f": "0x08f9ea57", "v": 0.0, "g": 38.0, "rs": 0.151, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xa35897019b90", "b": 18500002, "f": "0x620b5416", "v": 0.0, "g": 11.0, "rs": 0.181, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x4f9530465180", "b": 18500002, "f": "0x9e327d33", "v": 0.0, "g": 2.3, "rs": 0.707, "a": true, "rl": "high", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0xa424f04fe2a3", "b": 18500002, "f": "0xba14705a", "v": 0.0, "g": 35.4, "rs": 0.146, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x7f59b38e7fa6", "b": 18500002, "f": "0x4c4d7a42", "v": 0.0, "g": 1117.5, "rs": 0.736, "a": true, "rl": "high", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x33ca26daee98", "b": 18500002, "f": "0xb816c091", "v": 0.0, "g": 48.8, "rs": 0.158, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x111d26298507", "b": 18500002, "f": "0xd07f8fe5", "v": 0.0, "g": 40.3, "rs": 0.147, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xcca48b732e70", "b": 18500002, "f": "0x14281b09", "v": 0.0, "g": 11.2, "rs": 0.179, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xbf8430a8ee94", "b": 18500002, "f": "0xbf902749", "v": 0.0, "g": 45.0, "rs": 0.615, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x38e423ca3bab", "b": 18500002, "f": "0xda14775b", "v": 0.0, "g": 30.8, "rs": 0.219, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xfe01a8477662", "b": 18500002, "f": "0x6e603cf3", "v": 0.0, "g": 20.7, "rs": 0.601, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x98ea9dd312d6", "b": 18500002, "f": "0x0dd4d36d", "v": 0.0, "g": 23.3, "rs": 0.146, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x895186a96aaa", "b": 18500002, "f": "0x61649bb0", "v": 0.0, "g": 41.0, "rs": 0.573, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x0eb0143c6690", "b": 18500002, "f": "0x364c02fe", "v": 0.0, "g": 16.1, "rs": 0.168, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xf4fc3164bb66", "b": 18500002, "f": "0x913e8d98", "v": 0.0, "g": 25.9, "rs": 0.157, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xf30205d31176", "b": 18500002, "f": "0x364c02fe", "v": 0.0, "g": 44.9, "rs": 0.583, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0xddce43fa47bc", "b": 18500002, "f": "0x40b27889", "v": 0.0, "g": 64.4, "rs": 0.63, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0xd75bd7378627", "b": 18500002, "f": "0x1acb567a", "v": 0.0, "g": 15.8, "rs": 0.153, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x94185c21a026", "b": 18500002, "f": "0x0d135524", "v": 0.0, "g": 46.5, "rs": 0.158, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x999b48fd65d5", "b": 18500002, "f": "0x3b28400f", "v": 0.0, "g": 23.8, "rs": 0.144, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x225ca3b34686", "b": 18500002, "f": "0x88f99ec9", "v": 0.0, "g": 24.4, "rs": 0.147, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x429c5d14d3ce", "b": 18500002, "f": "0x3d2e8e40", "v": 439.28, "g": 746.4, "rs": 0.727, "a": true, "rl": "high", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x8eb7564046b2", "b": 18500002, "f": "0x6da6c0e4", "v": 0.0, "g": 20.0, "rs": 0.148, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x5af6951a972c", "b": 18500002, "f": "0x1cbc1a0d", "v": 0.0, "g": 66.3, "rs": 0.659, "a": true, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x2ff9fda04d1c", "b": 18500002, "f": "0x6d31cc76", "v": 0.0, "g": 45.1, "rs": 0.149, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x4069fb488061", "b": 18500002, "f": "0x0c3acd2e", "v": 0.0, "g": 44.8, "rs": 0.151, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xab2fd5884a59", "b": 18500002, "f": "0xb97cd746", "v": 0.0, "g": 43.8, "rs": 0.147, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x876179ee44ad", "b": 18500002, "f": "0x505e83f1", "v": 0.0, "g": 33.4, "rs": 0.148, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xe8ad9124f233", "b": 18500002, "f": "0x27c130c4", "v": 0.0, "g": 19.1, "rs": 0.636, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x8f7560a0496b", "b": 18500002, "f": "0x5c16c3f0", "v": 0.0, "g": 13.9, "rs": 0.159, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x36b8347b89e9", "b": 18500002, "f": "0x9a017528", "v": 0.0, "g": 16.2, "rs": 0.151, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xa5ffc2a38bb4", "b": 18500002, "f": "0xce5a3b8b", "v": 0.0, "g": 76.8, "rs": 0.62, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x242317a5cde7", "b": 18500002, "f": "0x79bf1be0", "v": 0.0, "g": 35.6, "rs": 0.146, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x4c81a0b542a6", "b": 18500002, "f": "0xd428ae57", "v": 0.0, "g": 44.8, "rs": 0.148, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xfc0927d5e706", "b": 18500002, "f": "0xd3ff0a12", "v": 0.0, "g": 23.6, "rs": 0.623, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x24e2c2860039", "b": 18500002, "f": "0xd428ae57", "v": 0.0, "g": 33.7, "rs": 0.142, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xc0c077a4601c", "b": 18500002, "f": "0x0dd4d36d", "v": 0.0, "g": 49.9, "rs": 0.161, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x30bbeb123b3e", "b": 18500002, "f": "0x9edaacca", "v": 0.0, "g": 15.0, "rs": 0.153, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x1ecb7675c7e3", "b": 18500002, "f": "0x88bcb19e", "v": 0.0, "g": 21.4, "rs": 0.227, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xb0287ed803fd", "b": 18500002, "f": "0x963ad3b3", "v": 0.0, "g": 23.6, "rs": 0.143, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x2807700adbe1", "b": 18500002, "f": "0x49ce59b0", "v": 0.0, "g": 13.4, "rs": 0.155, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x881a4a6c3871", "b": 18500002, "f": "0xff4f3796", "v": 0.0, "g": 26.4, "rs": 0.143, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x015185489a23", "b": 18500002, "f": "0x963ad3b3", "v": 0.0, "g": 25.1, "rs": 0.612, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x03a4308242a7", "b": 18500002, "f": "0xcb6bf67b", "v": 0.0, "g": 78.3, "rs": 0.623, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x6e552282ef5d", "b": 18500002, "f": "0x0dd4d36d", "v": 0.0, "g": 35.1, "rs": 0.61, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0xf544a8d6a56f", "b": 18500002, "f": "0xd9c77c1e", "v": 0.0, "g": 39.8, "rs": 0.147, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xe2113ac985e7", "b": 18500002, "f": "0xed5ecb0e", "v": 0.0, "g": 45.3, "rs": 0.164, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xfddae1c63e03", "b": 18500003, "f": "0xa26acde1", "v": 0.0, "g": 20.9, "rs": 0.145, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xc124b556bbd5", "b": 18500003, "f": "0x85ed66cd", "v": 0.0, "g": 18.8, "rs": 0.146, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xeeaec4824154", "b": 18500003, "f": "0xc5437af8", "v": 0.0, "g": 29.9, "rs": 0.14, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x838852c571d2", "b": 18500003, "f": "0x100d2159", "v": 0.0, "g": 32.9, "rs": 0.147, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xa264349ca299", "b": 18500003, "f": "0x6d31cc76", "v": 0.0, "g": 59.8, "rs": 0.619, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x07f9b331f91c", "b": 18500003, "f": "0xd9c77c1e", "v": 0.0, "g": 13.1, "rs": 0.154, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x1e4e2414e8f7", "b": 18500003, "f": "0x0ff3607e", "v": 0.0, "g": 15.9, "rs": 0.157, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x6fb1b4115fc8", "b": 18500003, "f": "0x3efe3070", "v": 0.0, "g": 32.5, "rs": 0.139, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xed783fbf9386", "b": 18500003, "f": "0x3b2876bd", "v": 0.0, "g": 16.0, "rs": 0.179, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x79a83a4d2139", "b": 18500003, "f": "0x1b41e68b", "v": 0.0, "g": 11.5, "rs": 0.159, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xf7390dbcbd24", "b": 18500003, "f": "0xec3f6182", "v": 0.0, "g": 51.0, "rs": 0.214, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x60a2a5de69bf", "b": 18500003, "f": "0xaad7c999", "v": 0.0, "g": 12.5, "rs": 0.167, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xd1a8f8eaa28f", "b": 18500003, "f": "0x31bd2ec5", "v": 0.0, "g": 43.5, "rs": 0.61, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x0eebec786319", "b": 18500003, "f": "0x54859d7d", "v": 0.0, "g": 41.6, "rs": 0.142, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x65646bd0f93f", "b": 18500003, "f": "0xba7faf52", "v": 0.0, "g": 13.3, "rs": 0.153, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x1ad4ee38cd83", "b": 18500003, "f": "0x06ea5568", "v": 0.0, "g": 22.4, "rs": 0.203, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x1055715f0f1d", "b": 18500003, "f": "0x2b86959d", "v": 0.0, "g": 26.7, "rs": 0.607, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0xa3a424e1829b", "b": 18500003, "f": "0x5c16c3f0", "v": 0.0, "g": 15.2, "rs": 0.148, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x3e1fef120f9b", "b": 18500003, "f": "0xdb1ad57a", "v": 0.0, "g": 24.6, "rs": 0.141, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x9b0fdf677947", "b": 18500003, "f": "0x817dd388", "v": 0.0, "g": 42.3, "rs": 0.144, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x4e1058d8256a", "b": 18500003, "f": "0xfc0ed922", "v": 0.0, "g": 30.1, "rs": 0.16, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xfad51a0f35bd", "b": 18500003, "f": "0x5c16c3f0", "v": 338.531, "g": 532.7, "rs": 0.708, "a": true, "rl": "high", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0xc0d1190e374b", "b": 18500003, "f": "0x31bd2ec5", "v": 0.0, "g": 68.1, "rs": 0.615, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0xc7a17fd30b1a", "b": 18500003, "f": "0x227653d7", "v": 0.0, "g": 47.2, "rs": 0.148, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x997b065512c3", "b": 18500003, "f": "0xb434700a", "v": 0.0, "g": 24.0, "rs": 0.633, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x323689910daa", "b": 18500003, "f": "0x0c3acd2e", "v": 0.0, "g": 31.1, "rs": 0.149, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x4db35f4ae29b", "b": 18500003, "f": "0x8b465fcf", "v": 0.0, "g": 22.2, "rs": 0.635, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0xc073e1ef7faf", "b": 18500003, "f": "0x8b465fcf", "v": 0.0, "g": 19.6, "rs": 0.143, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x38a2fe610864", "b": 18500003, "f": "0xd94c0ae8", "v": 0.0, "g": 30.3, "rs": 0.567, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x282f36925b4f", "b": 18500003, "f": "0x227653d7", "v": 0.0, "g": 19.6, "rs": 0.142, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x0042e9f050fa", "b": 18500003, "f": "0x2897767a", "v": 0.0, "g": 56.8, "rs": 0.625, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0xf000d97a85f3", "b": 18500003, "f": "0x6e603cf3", "v": 0.0, "g": 45.4, "rs": 0.144, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x9f23f15dd09f", "b": 18500003, "f": "0x81c28788", "v": 0.0, "g": 24.3, "rs": 0.14, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x058ffdfd766d", "b": 18500003, "f": "0x57220791", "v": 0.0, "g": 47.0, "rs": 0.145, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x914dcc2d3629", "b": 18500003, "f": "0xe28d29f3", "v": 0.0, "g": 13.2, "rs": 0.15, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x5753e991c352", "b": 18500003, "f": "0xab02ae29", "v": 0.0, "g": 46.5, "rs": 0.143, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xbcb9757555d9", "b": 18500003, "f": "0x9e327d33", "v": 213.49, "g": 771.7, "rs": 0.717, "a": true, "rl": "high", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0xed7a68a47d5c", "b": 18500003, "f": "0xd428ae57", "v": 0.0, "g": 39.9, "rs": 0.617, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0xe21bf0c1d1b0", "b": 18500003, "f": "0x227653d7", "v": 0.0, "g": 38.9, "rs": 0.602, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x09b6757f03bf", "b": 18500003, "f": "0x08fed3d4", "v": 0.0, "g": 18.6, "rs": 0.156, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x62ca53bc664e", "b": 18500003, "f": "0xad03770d", "v": 0.0, "g": 27.8, "rs": 0.148, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xaf13597c512f", "b": 18500003, "f": "0x3b28400f", "v": 0.0, "g": 72.9, "rs": 0.616, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x23489532594d", "b": 18500003, "f": "0xd94c0ae8", "v": 0.0, "g": 16.7, "rs": 0.634, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0xf45425cbe173", "b": 18500003, "f": "0xa6056e1c", "v": 0.0, "g": 40.8, "rs": 0.141, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xe42fc56041d6", "b": 18500003, "f": "0x5c1e77f9", "v": 0.0, "g": 43.2, "rs": 0.139, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xeb31009e864d", "b": 18500003, "f": "0xe28d29f3", "v": 0.0, "g": 25.5, "rs": 0.627, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0xc346c50132ab", "b": 18500003, "f": "0x54859d7d", "v": 0.0, "g": 34.6, "rs": 0.146, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x8d6f2905590e", "b": 18500003, "f": "0x3ce0e36d", "v": 0.0, "g": 43.7, "rs": 0.14, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xfd1e0bd8ba84", "b": 18500003, "f": "0x2af9eb49", "v": 0.0, "g": 26.7, "rs": 0.137, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xa41c2d7fbc07", "b": 18500003, "f": "0x2af9eb49", "v": 0.0, "g": 26.2, "rs": 0.134, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xe76d3422ed66", "b": 18500004, "f": "0xdb00b0c8", "v": 0.0, "g": 38.7, "rs": 0.136, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xbd85769f076a", "b": 18500004, "f": "0x14281b09", "v": 302.743, "g": 345.0, "rs": 0.7, "a": true, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x1904fe767264", "b": 18500004, "f": "0x475acd02", "v": 0.0, "g": 49.8, "rs": 0.153, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x7ade80b235a4", "b": 18500004, "f": "0xa83bc999", "v": 0.0, "g": 12.0, "rs": 0.153, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x8fd0243ec794", "b": 18500004, "f": "0x40b27889", "v": 0.0, "g": 39.1, "rs": 0.137, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x0a080ae7d9c5", "b": 18500004, "f": "0x89c81a83", "v": 0.0, "g": 28.0, "rs": 0.132, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x4ba8a6693e0c", "b": 18500004, "f": "0xf0eecc0d", "v": 0.0, "g": 23.6, "rs": 0.139, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xdfb718ae550c", "b": 18500004, "f": "0xd9c77c1e", "v": 0.0, "g": 16.0, "rs": 0.155, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xcaaf32352198", "b": 18500004, "f": "0x3101d76b", "v": 0.0, "g": 23.5, "rs": 0.138, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xd183ca010187", "b": 18500004, "f": "0xbcab33ab", "v": 0.0, "g": 26.7, "rs": 0.134, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x04714fa37a81", "b": 18500004, "f": "0x3d2e8e40", "v": 0.0, "g": 78.2, "rs": 0.627, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x9f4e2073ff5b", "b": 18500004, "f": "0xf71b5c68", "v": 0.0, "g": 42.9, "rs": 0.141, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xdda358051bbd", "b": 18500004, "f": "0x72eeb41e", "v": 0.0, "g": 26.4, "rs": 0.134, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x5596989892c4", "b": 18500004, "f": "0x35f6dcc8", "v": 0.0, "g": 36.1, "rs": 0.603, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0xe5ae995c093a", "b": 18500004, "f": "0x9b598ee2", "v": 0.0, "g": 37.2, "rs": 0.164, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x99d3994421f1", "b": 18500004, "f": "0x4f24005f", "v": 0.0, "g": 65.1, "rs": 0.605, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0xadfce279671b", "b": 18500004, "f": "0x89c81a83", "v": 0.0, "g": 39.7, "rs": 0.594, "a": false, "rl": "medium", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0xd3ecf4aed24e", "b": 18500004, "f": "0x72eeb41e", "v": 205.864, "g": 593.6, "rs": 0.712, "a": true, "rl": "high", "r": "DBSCAN: transaction falls outside all density clusters"}, {"h": "0x7d3969ab9937", "b": 18500004, "f": "0x89c81a83", "v": 0.0, "g": 19.3, "rs": 0.152, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0x930f468e8be8", "b": 18500004, "f": "0xfbd55832", "v": 0.0, "g": 29.0, "rs": 0.161, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xdfe4b0e0462f", "b": 18500004, "f": "0x79bf1be0", "v": 0.0, "g": 31.4, "rs": 0.132, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malicious contrac"}, {"h": "0xf0298e9549cb", "b": 18500004, "f": "0x6c9054a6", "v": 0.0, "g": 44.9, "rs": 0.14, "a": false, "rl": "low", "r": "Extremely high gas limit (possible complex/malic"}];
+
+const FEATURE_DISPLAY_NAMES = {
+  "log_value_eth": "Log Value ETH",
+  "value_to_gas_ratio": "Value/Gas Ratio",
+  "is_zero_value": "Is Zero Value",
+  "log_gas_price_gwei": "Log Gas Price",
+  "log_gas_limit": "Log Gas Limit",
+  "gas_efficiency": "Gas Efficiency",
+  "gas_price_z_score": "Gas Z-Score",
+  "log_nonce": "Log Nonce",
+  "nonce_velocity": "Nonce Velocity",
+  "is_high_nonce": "Is High Nonce",
+  "is_contract_call": "Is Contract Call",
+  "is_contract_creation": "Is Contract Creation",
+  "input_data_length": "Input Length",
+  "input_data_entropy": "Input Entropy",
+  "tx_position_in_block": "Tx Pos in Block",
+  "value_x_gas_price": "Value x Gas",
+  "high_value_high_gas": "High Val+Gas"
+};
+
+const DEFAULT_FEATURES = [
+  {feature: 'gas_price_z_score', importance: 0.89},
+  {feature: 'log_gas_limit', importance: 0.82},
+  {feature: 'log_value_eth', importance: 0.76},
+  {feature: 'input_data_entropy', importance: 0.71},
+  {feature: 'value_x_gas_price', importance: 0.68},
+  {feature: 'log_nonce', importance: 0.62},
+  {feature: 'is_zero_value', importance: 0.58},
+  {feature: 'is_contract_call', importance: 0.51},
+  {feature: 'high_value_high_gas', importance: 0.47},
+  {feature: 'input_data_length', importance: 0.41}
+];
+
+let featureImportanceData = [...DEFAULT_FEATURES];
+let allData = [...SEED_DATA];
+let blockNum = 18500300;
+let currentFilter = 'all';
+let sortKey = 'b';
+let sortDir = -1;
+let page = 0;
+const PAGE_SIZE = 10;
+
+function updateKPIs(){
+  document.getElementById('kpiTotal').textContent=allData.length;
+  const anoms=allData.filter(d=>d.a).length;
+  document.getElementById('kpiAnom').textContent=anoms;
+  document.getElementById('kpiAnomRate').textContent=(allData.length?(anoms/allData.length*100):0).toFixed(1)+'% fraud rate';
+  const high=allData.filter(d=>d.rl==='high'||d.rl==='critical').length;
+  document.getElementById('kpiHigh').textContent=high;
+  const med=allData.filter(d=>d.rl==='medium').length;
+  document.getElementById('kpiMed').textContent=med;
+  const avg=allData.length?(allData.reduce((acc,d)=>acc+d.rs,0)/allData.length):0;
+  document.getElementById('kpiAvg').textContent=avg.toFixed(3);
+}
+
+function drawDonut(){
+  const c=document.getElementById('donutChart'),ctx=c.getContext('2d');
+  ctx.clearRect(0,0,c.width,c.height);
+  const data=[
+    allData.filter(d=>d.rl==='low').length,
+    allData.filter(d=>d.rl==='medium').length,
+    allData.filter(d=>d.rl==='high').length,
+    allData.filter(d=>d.rl==='critical').length
+  ];
+  const colors=['#10b981','#f59e0b','#f97316','#dc2626'];
+  const labels=['Low Risk','Medium Risk','High Risk','Critical Risk'];
+  const total=data.reduce((a,b)=>a+b,0);
+  if(!total){
+    ctx.fillStyle='#64748b';ctx.font='11px monospace';ctx.textAlign='center';
+    ctx.fillText('No data available',c.width/2,c.height/2);
+    return;
+  }
+  let lastA=-Math.PI/2;
+  const cx=100,cy=c.height/2,r=64;
+  data.forEach((v,i)=>{
+    if(!v)return;
+    const a=(v/total)*2*Math.PI;
+    ctx.beginPath();ctx.arc(cx,cy,r,lastA,lastA+a);ctx.lineTo(cx,cy);ctx.closePath();
+    ctx.fillStyle=colors[i];ctx.fill();
+    lastA+=a;
+  });
+  ctx.beginPath();ctx.arc(cx,cy,40,0,2*Math.PI);
+  ctx.fillStyle='#111827';ctx.fill();ctx.strokeStyle='#1e2d45';ctx.lineWidth=1;ctx.stroke();
+  
+  ctx.textAlign='left';ctx.font='10px monospace';
+  data.forEach((v,i)=>{
+    const y=40+i*28;
+    ctx.fillStyle=colors[i];ctx.fillRect(184,y-8,8,8);
+    ctx.fillStyle='#e2e8f0';ctx.fillText(labels[i],198,y-1);
+    ctx.fillStyle='#64748b';ctx.fillText(v+' ('+Math.round(v/total*100)+'%)',198,y+10);
+  });
+}
+
+function drawHistogram(){
+  const c=document.getElementById('histChart'),ctx=c.getContext('2d');
+  ctx.clearRect(0,0,c.width,c.height);
+  const buckets=Array(10).fill(0);
+  allData.forEach(d=>buckets[Math.min(Math.floor(d.rs*10),9)]++);
+  const maxV=Math.max(...buckets,1);
+  const pad={t:10,r:10,b:24,l:24},W=c.width-pad.l-pad.r,H=c.height-pad.t-pad.b,bw=W/10-3;
+  ctx.strokeStyle='#1e2d45';ctx.lineWidth=1;
+  [.25,.5,.75,1].forEach(f=>{const y=pad.t+H*(1-f);ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(pad.l+W,y);ctx.stroke();});
+  buckets.forEach((v,i)=>{
+    const x=pad.l+i*(W/10)+1.5,h=(v/maxV)*H,y=pad.t+H-h;
+    const color=i<5?'#10b981':i<7?'#f59e0b':i<9?'#f97316':'#ef4444';
+    ctx.fillStyle=color+'99';ctx.fillRect(x,y,bw,h);
+    ctx.strokeStyle=color;ctx.lineWidth=1;ctx.strokeRect(x,y,bw,h);
+    ctx.fillStyle='#64748b';ctx.font='9px monospace';ctx.textAlign='center';ctx.fillText(i*10+'%',x+bw/2,pad.t+H+16);
+  });
+  ctx.fillStyle='#64748b';ctx.font='9px monospace';ctx.textAlign='right';
+  [0,Math.round(maxV/2),maxV].forEach(v=>{const y=pad.t+H-(v/maxV)*H;ctx.fillText(v,pad.l-3,y+3);});
+}
+
+function drawTimeline(){
+  const c=document.getElementById('timelineChart'),ctx=c.getContext('2d');
+  const recent=allData.slice(-100);
+  ctx.clearRect(0,0,c.width,c.height);
+  if(!recent.length)return;
+  const W=c.width,H=c.height,pad={t:10,r:16,b:24,l:36},PW=W-pad.l-pad.r,PH=H-pad.t-pad.b;
+  ctx.strokeStyle='#1e2d45';ctx.lineWidth=1;
+  [0,.25,.5,.65,.75,1].forEach(f=>{
+    const y=pad.t+PH*(1-f);
+    ctx.setLineDash(f===.65?[4,3]:[]);ctx.strokeStyle=f===.65?'#ef444444':'#1e2d45';
+    ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(pad.l+PW,y);ctx.stroke();
+    ctx.fillStyle=f===.65?'#ef4444':'#64748b';ctx.font='9px monospace';ctx.textAlign='right';ctx.fillText(f.toFixed(2),pad.l-4,y+3);
+  });
+  ctx.setLineDash([]);
+  const ty=pad.t+PH*(1-.65);
+  ctx.fillStyle='#ef444488';ctx.font='9px monospace';ctx.textAlign='left';ctx.fillText('threshold 0.65',pad.l+4,ty-3);
+  const pts=recent.map((d,i)=>({x:pad.l+(i/(recent.length-1))*PW,y:pad.t+PH*(1-d.rs)}));
+  ctx.beginPath();ctx.moveTo(pts[0].x,pad.t+PH);pts.forEach(p=>ctx.lineTo(p.x,p.y));ctx.lineTo(pts[pts.length-1].x,pad.t+PH);ctx.closePath();
+  const grad=ctx.createLinearGradient(0,pad.t,0,pad.t+PH);grad.addColorStop(0,'rgba(0,212,255,.25)');grad.addColorStop(1,'rgba(0,212,255,.01)');ctx.fillStyle=grad;ctx.fill();
+  ctx.beginPath();ctx.strokeStyle='#00d4ff';ctx.lineWidth=1.5;pts.forEach((p,i)=>i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y));ctx.stroke();
+  recent.forEach((d,i)=>{if(!d.a)return;const p=pts[i];ctx.beginPath();ctx.arc(p.x,p.y,4,0,2*Math.PI);ctx.fillStyle='#ef4444';ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.stroke();});
+}
+
+function drawFeatureChart(){
+  const c=document.getElementById('featureChart'),ctx=c.getContext('2d');
+  ctx.clearRect(0,0,c.width,c.height);
+  
+  const pad={t:8,r:16,b:8,l:130},W=c.width-pad.l-pad.r,H=c.height-pad.t-pad.b;
+  const displayFeatures = featureImportanceData.slice(0, 10);
+  const rh=H/displayFeatures.length-3;
+  
+  displayFeatures.forEach((f,i)=>{
+    const y=pad.t+i*(rh+3);
+    const impVal = f.importance !== undefined ? f.importance : (f.imp !== undefined ? f.imp : 0);
+    const bw=impVal*W;
+    const name = FEATURE_DISPLAY_NAMES[f.feature] || f.feature || '';
+    ctx.fillStyle='#94a3b8';ctx.font='10px monospace';ctx.textAlign='right';ctx.fillText(name,pad.l-6,y+rh/2+4);
+    ctx.fillStyle='#1e2d45';ctx.fillRect(pad.l,y,W,rh);
+    const color=impVal>.75?'#00d4ff':impVal>.55?'#7c3aed':'#64748b';
+    ctx.fillStyle=color+'cc';ctx.fillRect(pad.l,y,bw,rh);
+    ctx.fillStyle='#e2e8f0';ctx.textAlign='left';ctx.fillText(Math.round(impVal*100)+'%',pad.l+bw+4,y+rh/2+4);
+  });
+}
+
+function updateFeed(){
+  const anoms=allData.filter(d=>d.a).slice(-8).reverse();
+  const feed=document.getElementById('feed');
+  document.getElementById('feedCount').textContent='('+allData.filter(d=>d.a).length+' events)';
+  feed.innerHTML=anoms.map(d=>{
+    const sc=d.rs>=.85?'#ef4444':d.rs>=.70?'#f97316':'#f59e0b';
+    return '<div class="feed-item '+d.rl+'">'+'<div class="feed-hash">'+d.h+'</div>'+'<div class="feed-reason">'+(d.r||'Anomalous pattern detected')+'</div>'+'<div class="feed-meta"><span style="color:#64748b;font-size:10px">Block #'+d.b+' &middot; '+d.f+'</span><span class="feed-score" style="color:'+sc+'">'+(d.rs*100).toFixed(1)+'% risk</span></div>'+'</div>';
+  }).join('');
+}
+
+function setFilter(btn,mode){document.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active'));btn.classList.add('active');currentFilter=mode;page=0;renderTable();}
+function sortBy(key){if(sortKey===key)sortDir*=-1;else{sortKey=key;sortDir=-1;}renderTable();}
+function getFiltered(){
+  let d=[...allData];
+  const q=document.getElementById('searchBox').value.toLowerCase();
+  if(q)d=d.filter(x=>x.h.includes(q)||x.f.includes(q));
+  if(currentFilter==='anomaly')d=d.filter(x=>x.a);
+  else if(currentFilter==='high')d=d.filter(x=>x.rl==='high'||x.rl==='critical');
+  else if(currentFilter==='medium')d=d.filter(x=>x.rl!=='low');
+  d.sort((a,b)=>sortDir*(a[sortKey]>b[sortKey]?1:-1));
+  return d;
+}
+
+function scoreBarHTML(score){
+  const pct=Math.round(score*100),color=score>=.85?'#ef4444':score>=.70?'#f97316':score>=.50?'#f59e0b':'#10b981';
+  return '<div class="score-bar-wrap"><div class="score-bar" style="width:'+pct+'px;background:'+color+'"></div><span class="score-val" style="color:'+color+'">'+score.toFixed(3)+'</span></div>';
+}
+
+function renderTable(){
+  const filtered=getFiltered(),total=filtered.length,pageData=filtered.slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE);
+  document.getElementById('txCount').textContent=total+' transactions';
+  document.getElementById('txTable').innerHTML=pageData.map(d=>{
+    const flag=d.a?'<span class="flag">&#x2691;</span> ':'';
+    return '<tr class="'+(d.a?'anomaly':'')+'" style="cursor:pointer" onclick="showDetails(\''+d.h+'\')">'+'<td>'+flag+'<span style="color:#00d4ff">'+(d.hDisp || d.h || '').substring(0, 14)+'</span></td>'+'<td>'+d.b.toLocaleString()+'</td>'+'<td class="addr">'+(d.fDisp || d.f || '').substring(0, 10)+'</td>'+'<td>'+d.v.toFixed(4)+'</td>'+'<td>'+d.g.toFixed(1)+'</td>'+'<td>'+scoreBarHTML(d.rs)+'</td>'+'<td><span class="badge '+d.rl+'">'+d.rl+'</span></td>'+'<td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#64748b;font-size:10px">'+(d.r||'&mdash;')+'</td>'+'</tr>';
+  }).join('');
+  const totalPages=Math.ceil(total/PAGE_SIZE);
+  document.getElementById('pagination').innerHTML=Array.from({length:Math.min(totalPages,8)},(_,i)=>'<button onclick="page='+i+';renderTable()" style="padding:4px 10px;border-radius:4px;border:1px solid '+(i===page?'#00d4ff':'#1e2d45')+';background:'+(i===page?'rgba(0,212,255,.1)':'#111827')+';color:'+(i===page?'#00d4ff':'#64748b')+';cursor:pointer;font-family:monospace;font-size:11px">'+(i+1)+'</button>').join('');
+}
+
+const reasons=['Gas price is >3sigma above batch mean','DBSCAN: transaction outside all density clusters','Unusually high transaction value','High-entropy input data (obfuscated payload)','Zero-value transaction (spam indicator)','Both value and gas price in top 10%','Very high nonce (bot activity)','Extreme gas limit (suspicious contract)'];
+function rHex(n){return '0x'+Array.from({length:n},()=>Math.floor(Math.random()*16).toString(16)).join('');}
+
+async function tick() {
+  try {
+    const res = await fetch(`${API_URL}/api/v1/transactions?limit=200`);
+    if (!res.ok) throw new Error('API server unreachable');
+    const data = await res.json();
+    if (data && data.transactions) {
+      allData = data.transactions.map(tx => ({
+        h: tx.tx_hash,
+        hDisp: tx.tx_hash.substring(0, 14),
+        b: tx.block_number,
+        f: tx.from_address,
+        fDisp: tx.from_address.substring(0, 10),
+        to: tx.to_address,
+        v: tx.value_eth,
+        g: tx.gas_price_gwei,
+        rs: tx.ensemble_risk_score,
+        a: tx.is_anomaly,
+        rl: tx.risk_level,
+        r: tx.anomaly_reasons.join(', ') || '',
+        iso: tx.isolation_score,
+        db: tx.dbscan_label,
+        reasonsList: tx.anomaly_reasons
+      }));
+      if (allData.length > 0) {
+        blockNum = Math.max(...allData.map(d => d.b));
+        document.getElementById('blockNum').textContent = blockNum.toLocaleString();
+      }
+
+      // Mark status pill as online/live
+      const pill = document.querySelector('.status-pill');
+      if (pill) {
+        pill.classList.remove('offline');
+      }
+
+      const statusRes = await fetch(`${API_URL}/api/v1/status`);
+      if (statusRes.ok) {
+        const statusData = await statusRes.json();
+        const mode = statusData.ingestion.mode.toUpperCase();
+        if (pill) {
+          pill.innerHTML = `<div class="pulse"></div> LIVE &middot; ${mode} MODE`;
+        }
+
+        document.getElementById('kpiTotal').textContent = statusData.processing.total_transactions;
+        document.getElementById('kpiAnom').textContent = statusData.processing.total_anomalies;
+        document.getElementById('kpiAnomRate').textContent = (statusData.processing.anomaly_rate * 100).toFixed(2) + '% fraud rate';
+
+        let highCount = 0;
+        let medCount = 0;
+        let totalScore = 0;
+        allData.forEach(d => {
+          totalScore += d.rs;
+          if (d.rl === 'high' || d.rl === 'critical') highCount++;
+          else if (d.rl === 'medium') medCount++;
+        });
+        document.getElementById('kpiHigh').textContent = highCount;
+        document.getElementById('kpiMed').textContent = medCount;
+        document.getElementById('kpiAvg').textContent = (totalScore / Math.max(allData.length, 1)).toFixed(3);
+
+        // Dynamically update model configuration card
+        if (statusData.model) {
+          const m = statusData.model;
+          const modelAlgo = document.getElementById('modelAlgo');
+          if (modelAlgo) {
+            modelAlgo.innerHTML = `Ensemble (IF&times;${(m.isolation_weight || 0.6).toFixed(1)} + DB&times;${(m.dbscan_weight || 0.4).toFixed(1)})`;
+          }
+          const modelIfEst = document.getElementById('modelIfEst');
+          if (modelIfEst) {
+            modelIfEst.textContent = statusData.model.isolation_n_estimators || '200';
+          }
+          const modelDbEps = document.getElementById('modelDbEps');
+          if (modelDbEps) {
+            modelDbEps.textContent = (statusData.model.dbscan_eps || 0.50).toFixed(2);
+          }
+          const modelDbMin = document.getElementById('modelDbMin');
+          if (modelDbMin) {
+            modelDbMin.textContent = statusData.model.dbscan_min_samples || '5';
+          }
+          const modelThreshold = document.getElementById('modelThreshold');
+          if (modelThreshold) {
+            modelThreshold.textContent = m.anomaly_threshold.toFixed(2);
+          }
+          const modelIfContam = document.getElementById('modelIfContam');
+          if (modelIfContam) {
+            modelIfContam.textContent = (statusData.thresholds ? (statusData.thresholds.isolation_contamination * 100).toFixed(0) : '5') + '%';
+          }
+          
+          const statusVal = document.getElementById('modelStatus');
+          if (statusVal) {
+            if (m.is_trained) {
+              statusVal.innerHTML = '&#x25CF; TRAINED';
+              statusVal.className = 'model-stat-val color-green';
+            } else {
+              statusVal.innerHTML = '&#x25CF; UNTRAINED';
+              statusVal.className = 'model-stat-val color-muted';
+            }
+          }
+        }
+      }
+
+      // Fetch dynamic feature importances
+      try {
+        const featRes = await fetch(`${API_URL}/api/v1/model/features`);
+        if (featRes.ok) {
+          const featData = await featRes.json();
+          if (featData && featData.features && featData.features.length > 0) {
+            featureImportanceData = featData.features;
+          }
+        }
+      } catch (featErr) {
+        console.log("Failed to fetch dynamic feature importance:", featErr.message);
+      }
+
+      refresh();
+      return;
+    }
+  } catch (err) {
+    console.log("Using client-side simulation:", err.message);
+    const pill = document.querySelector('.status-pill');
+    if (pill) {
+      pill.classList.add('offline');
+      pill.innerHTML = `<div class="pulse"></div> OFFLINE &middot; SIMULATION MODE`;
+    }
+    featureImportanceData = [...DEFAULT_FEATURES];
+  }
+  simulateTick();
+}
+
+function simulateTick(){
+  const count=Math.floor(Math.random()*8)+3;
+  for(let i=0;i<count;i++){
+    const isA=Math.random()<.07,rl=isA?(Math.random()<.3?'critical':Math.random()<.5?'high':'medium'):(Math.random()<.7?'low':'medium');
+    const rs=rl==='critical'?.85+Math.random()*.15:rl==='high'?.70+Math.random()*.15:rl==='medium'?.50+Math.random()*.20:.10+Math.random()*.40;
+    const fullHash = '0x' + rHex(32).substring(2);
+    const fullFrom = '0x' + rHex(20).substring(2);
+    const fullTo = '0x' + rHex(20).substring(2);
+    allData.push({
+      h: fullHash,
+      hDisp: fullHash.substring(0, 14),
+      b: blockNum,
+      f: fullFrom,
+      fDisp: fullFrom.substring(0, 10),
+      to: fullTo,
+      v: parseFloat((Math.random()*100).toFixed(4)),
+      g: parseFloat((Math.random()*200+5).toFixed(1)),
+      rs: parseFloat(rs.toFixed(3)),
+      a: isA,
+      rl,
+      r: isA?reasons[Math.floor(Math.random()*reasons.length)]:'',
+      iso: isA ? 0.75 + Math.random() * 0.15 : 0.3 + Math.random() * 0.2,
+      db: isA ? -1 : Math.floor(Math.random() * 3),
+      reasonsList: isA ? [reasons[Math.floor(Math.random()*reasons.length)]] : []
+    });
+  }
+  blockNum++;
+  if(allData.length>2000)allData=allData.slice(-2000);
+  refresh();
+}
+
+function refresh(){updateKPIs();drawDonut();drawHistogram();drawTimeline();drawFeatureChart();updateFeed();renderTable();}
+
+function showDetails(hash) {
+  const tx = allData.find(d => d.h === hash);
+  if (!tx) return;
+  document.getElementById('modalHash').textContent = tx.h;
+  document.getElementById('modalBlock').textContent = tx.b;
+  document.getElementById('modalFrom').textContent = tx.f;
+  document.getElementById('modalTo').textContent = tx.to || 'None (Contract Deployment)';
+  document.getElementById('modalValue').textContent = tx.v.toFixed(6) + ' ETH';
+  document.getElementById('modalGas').textContent = tx.g.toFixed(4) + ' Gwei';
+
+  const badge = document.getElementById('modalBadge');
+  badge.className = 'badge ' + tx.rl;
+  badge.textContent = tx.rl.toUpperCase();
+
+  document.getElementById('modalIsoScore').textContent = tx.iso !== undefined ? tx.iso.toFixed(4) : 'N/A (Simulated)';
+  document.getElementById('modalDbLabel').textContent = tx.db !== undefined ? tx.db : 'N/A (Simulated)';
+
+  const reasonsDiv = document.getElementById('modalReasons');
+  if (tx.reasonsList && tx.reasonsList.length > 0) {
+    reasonsDiv.innerHTML = tx.reasonsList.map(r => `<div>• ${r}</div>`).join('');
+  } else if (tx.r) {
+    reasonsDiv.innerHTML = `<div>• ${tx.r}</div>`;
+  } else {
+    reasonsDiv.innerHTML = '<div style="color:var(--muted)">No anomalies detected. Normal transaction.</div>';
+  }
+
+  document.getElementById('detailsModal').style.display = 'block';
+}
+
+function closeModal() {
+  document.getElementById('detailsModal').style.display = 'none';
+}
+
+async function submitScan() {
+  const from_address = document.getElementById('scanFrom').value;
+  const to_address = document.getElementById('scanTo').value || null;
+  const value_eth = parseFloat(document.getElementById('scanValue').value) || 0;
+  const gas = parseInt(document.getElementById('scanGas').value) || 21000;
+  const gas_price_gwei = parseFloat(document.getElementById('scanGasPrice').value) || 20;
+  const nonce = parseInt(document.getElementById('scanNonce').value) || 0;
+  const input_data = document.getElementById('scanInput').value || '0x';
+
+  const value_wei = Math.round(value_eth * 1e18);
+  const gas_price = Math.round(gas_price_gwei * 1e9);
+
+  const scanResult = document.getElementById('scanResult');
+  scanResult.style.display = 'block';
+  scanResult.style.opacity = '0.5';
+
+  const resScore = document.getElementById('resScore');
+  const resBadge = document.getElementById('resBadge');
+  const resModels = document.getElementById('resModels');
+  const resReasons = document.getElementById('resReasons');
+
+  resScore.textContent = 'Scanning...';
+  resBadge.textContent = 'PENDING';
+  resBadge.className = 'badge low';
+  resModels.textContent = '';
+  resReasons.textContent = '';
+
+  try {
+    const response = await fetch(`${API_URL}/api/v1/analyze`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from_address,
+        to_address,
+        value_wei,
+        gas,
+        gas_price,
+        nonce,
+        input_data
+      })
+    });
+
+    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+    const resData = await response.json();
+
+    scanResult.style.opacity = '1';
+    resScore.textContent = `Risk: ${(resData.ensemble_risk_score * 100).toFixed(1)}%`;
+    resBadge.textContent = resData.risk_level.toUpperCase();
+    resBadge.className = `badge ${resData.risk_level}`;
+    resModels.textContent = `IF Score: ${resData.isolation_score.toFixed(4)} | DB Label: ${resData.dbscan_label}`;
+
+    if (resData.anomaly_reasons && resData.anomaly_reasons.length > 0) {
+      resReasons.innerHTML = resData.anomaly_reasons.map(r => `<div>• ${r}</div>`).join('');
+    } else {
+      resReasons.innerHTML = '<div style="color:var(--green)">No suspicious signals triggered.</div>';
+    }
+  } catch (err) {
+    console.error('Scan failed:', err);
+    scanResult.style.opacity = '1';
+    resScore.textContent = 'Scan Failed';
+    resBadge.textContent = 'ERROR';
+    resBadge.className = 'badge critical';
+    resReasons.innerHTML = `<div style="color:var(--red)">Backend API error: ${err.message}</div>`;
+  }
+}
+
+window.onclick = function(event) {
+  const modal = document.getElementById('detailsModal');
+  if (event.target === modal) {
+    modal.style.display = 'none';
+  }
+}
+
+// Initialize
+(async () => {
+  await autoDetectApi();
+  refresh();
+  tick();
+  setInterval(tick, 3000);
+})();
+</script>
+</body>
+</html>

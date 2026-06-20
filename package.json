@@ -1,0 +1,12 @@
+{
+  "name": "ai-smart-contract-fraud-detection",
+  "version": "1.0.0",
+  "description": "On-chain Ethereum transaction fraud detection pipeline and API dashboard",
+  "private": true,
+  "scripts": {
+    "dev:backend": "python main.py",
+    "dev:frontend": "python -m http.server 3000 -d dashboard",
+    "dev": "npx -y concurrently --kill-others \"npm:dev:backend\" \"npm:dev:frontend\"",
+    "test": "python -m pytest tests/ -v --tb=short"
+  }
+}

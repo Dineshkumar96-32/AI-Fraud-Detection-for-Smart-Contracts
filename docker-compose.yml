@@ -1,0 +1,40 @@
+version: "3.9"
+
+services:
+  fraud-detector:
+    build: .
+    container_name: ai-fraud-detector
+    ports:
+      - "8000:8000"
+    environment:
+      - ETH_RPC_URL=${ETH_RPC_URL:-https://eth.llamarpc.com}
+      - ETH_WS_URL=${ETH_WS_URL:-}
+      - ETHERSCAN_API_KEY=${ETHERSCAN_API_KEY:-}
+      - ANOMALY_THRESHOLD=0.65
+      - ISOLATION_CONTAMINATION=0.05
+      - MODEL_RETRAIN_INTERVAL=3600
+      - BATCH_SIZE=100
+      - INGESTION_INTERVAL=15
+      - LOG_LEVEL=INFO
+      - API_PORT=8000
+    volumes:
+      - ./logs:/app/logs
+      - ./models/saved:/app/models/saved
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import httpx; httpx.get('http://localhost:8000/health').raise_for_status()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  dashboard:
+    image: nginx:alpine
+    container_name: fraud-dashboard
+    ports:
+      - "3000:80"
+    volumes:
+      - ./dashboard:/usr/share/nginx/html:ro
+    depends_on:
+      - fraud-detector
+    restart: unless-stopped
